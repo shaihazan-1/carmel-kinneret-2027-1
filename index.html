@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>ניהול משימות - מרוץ כרמל-כנרת 2027</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <style>
+        :root { --primary: #2563eb; --bg-color: #f8fafc; --text-main: #1e293b; --border: #cbd5e1; }
+        body { font-family: system-ui, sans-serif; background-color: var(--bg-color); padding: 20px; text-align: center; }
+        
+        @media (max-width: 600px) {
+            body { font-size: 16px; padding: 10px; }
+            th, td { padding: 12px 8px; font-size: 15px; }
+            .notes-textarea { width: 100%; min-height: 80px; }
+            .task-name-input { width: 150px; }
+            input, select { font-size: 15px; }
+        }
+        
+        .admin-toggle-container { margin-bottom: 20px; }
+        .admin-label { background: #e2e8f0; padding: 10px 20px; border-radius: 20px; cursor: pointer; }
+        .admin-label.active { background: #2563eb; color: white; }
+        
+        .filter-bar { background: #e0f2fe; padding: 15px; border-radius: 12px; margin-bottom: 20px; display: flex; justify-content: center; gap: 15px; flex-wrap: wrap; }
+        
+        .form-container { background: white; padding: 20px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        body:not(.admin-mode) .admin-only { display: none; }
+        
+        table { width: 100%; border-collapse: collapse; background: white; border: 2px solid #94a3b8; }
+        th, td { padding: 10px; border: 1px solid var(--border); }
+        th { background-color: #f1f5f9; }
+        
+        .sortable-ghost { opacity: 0.4; background-color: #dbeafe; }
+        .drag-handle { cursor: grab; color: #94a3b8; font-weight: bold; padding: 0 10px; }
+        .admin-mode .drag-handle:hover { color: #2563eb; }
+        
+        .notes-textarea { width: 200px; height: 60px; resize: vertical; padding: 5px; border: 1px solid var(--border); }
+        .task-name-input { width: 250px; }
+        .status-todo { background-color: #ef4444 !important; color: white; }
+        .status-progress { background-color: #f59e0b !important; }
+        .status-advanced { background-color: #8b5cf6 !important; color: white; }
+        .status-done { background-color: #10b981 !important; color: white; }
+        
+        .assignee-shai { background-color: #60a5fa !important; }
+        .assignee-yossi { background-color: #c084fc !important; }
+        .assignee-eshel { background-color: #5eead4 !important; }
+        .assignee-harel { background-color: #fdba74 !important; }
+        .assignee-alon { background-color: #f9a8d4 !important; }
+        
+        .budget-yes { background-color: #fca5a5 !important; }
+        .budget-no { background-color: #e2e8f0 !important; }
+
+        input, select { padding: 5px; text-align: center; border: 1px solid var(--border); border-radius: 4px; }
+        body:not(.admin-mode) .admin-input { pointer-events: none; border-color: transparent; }
+        
+        .charts-wrapper { display: flex; justify-content: center; gap: 40px; margin-top: 20px; flex-wrap: wrap; }
+        .chart-box { width: 350px; }
+        .delete-btn { background: #ef4444; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <h1>ניהול משימות - מרוץ כרמל-כנרת 2027</h1>
+
+    <div class="admin-toggle-container">
+        <label class="admin-label" id="adminLabelUI"><input type="checkbox" id="adminToggle" onchange="checkPassword()"> מצב מנהל</label>
+    </div>
+
+    <div id="chartsBox" class="charts-wrapper" style="display:flex;">
+        <div class="chart-box"><h3>גרף סטטוסים</h3><canvas id="statusChart"></canvas></div>
+        <div class="chart-box"><h3>סה"כ סטטוסים לכל מנהל</h3><canvas id="assigneeStatusChart"></canvas></div>
+    </div>
+
+    <div class="filter-bar">
+        <select id="fAssignee" onchange="applyFilters()">
+            <option value="all">כל המנהלים</option>
+            <option value="שי חזן">שי חזן</option>
+            <option value="יוסי יהלום">יוסי יהלום</option>
+            <option value="אשל גת">אשל גת</option>
+            <option value="הראל נחמני">הראל נחמני</option>
+            <option value="אלון גת">אלון גת</option>
+        </select>
+        <select id="fStatus" onchange="applyFilters()">
+            <option value="all">כל הסטטוסים</option>
+            <option value="טרם התחיל">טרם התחיל</option>
+            <option value="בתהליך">בתהליך</option>
+            <option value="בתהליך מתקדם">בתהליך מתקדם</option>
+            <option value="הושלם">הושלם</option>
+        </select>
+    </div>
+
+    <div class="form-container admin-only">
+        <h3>הוספת משימה חדשה (מנהל בלבד)</h3>
+        <form id="taskForm" onsubmit="addCustomTask(event)" style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+            <input type="text" id="tName" placeholder="שם משימה" class="task-name-input" required>
+            <input type="date" id="tStart" required>
+            <input type="date" id="tEnd" required>
+            <button type="submit">הוסף</button>
+        </form>
+    </div>
+
+    <table id="taskTable">
+        <thead><tr><th class="admin-only"></th><th>#</th><th>שם משימה</th><th>תאריך התחלה</th><th>סטטוס</th><th>מועד סיום</th><th>מנהל אחראי</th><th>תקציב</th><th>עדכונים שוטפים</th><th class="admin-only">פעולות</th></tr></thead>
+        <tbody id="taskTableBody"></tbody>
+    </table>
+
+    <script>
+        Chart.register(ChartDataLabels);
+        let sChart, aChart;
+        const tasks = ["פתיחת הרשמה", "ארגון מסלולים באתר", "בניית מסלולים ומעבר עליהם", "פגישות ראשוניות עם רט\"ג/משטרה/קקל", "הודעה על פתיחת הרשמה", "שדרוג וסידור האתר באינטרנט", "סגירת מסלול סופי ואורך מקצים", "מעבר על המסלול פיזי", "חלוקת חולצות שהשמנו לרצים מ-2026", "פגישה ורתמת רשויות/מועצות אזוריות", "סידור הציוד במחסן של ניר", "סגירת ספונסרים מהענף", "המשיך מעבר על מסלול פיזי", "סגירת מסלול ותחנות להולכים כולל חניה", "סגירת בעלי תפקידים/מנהל אירוע/רופא/מנהל בטיחות", "ישיבה על התחנות הערכות", "פגישת מכוניות/גיוס וחיבור לשביל", "סגירת הרשמה", "הזמנת חולצות", "סגירת שיטת המעקב וצ'יפים", "סגירת מזון ומיבנה שולחן התחנה", "קבלת אישורים רשמיים מרת\"ג וקקל", "סגירת תחנות ומיקום פיזי", "תכנון מתחם סיום+טקס", "סגירת מנהלי/הליכה/טקס סיום/מתנדבים/מזכירת בקרה", "סגירת פגישות עם ספונסרים כללי", "הזמנת גביעים ומדליות", "סגירת סופית של התחנות הערכות", "בנית תיק מרוץ ופרסומו", "בנית בעלי תפקידים דרג 2", "המשך פגישות עם ספונסרים", "סגירת שטח ותוכנית מתחם", "בניית שרטוט רעיוני של התחנות", "גרפיקה והדפסות", "סוף הרשמה להולכים", "סגירת מדריכים להולכים", "סגירת מתחם הזינוק", "עבודה מול המשטרה", "עבודה מול מדא", "עבודה מול מ\"בט", "עבודה מול חברת ההפקה", "הזמנת ציוד לתחנות", "איסוף ציוד", "עבודת שטח והשלמות מול רשויות", "ארגון סופי של המרוץ", "מעבר עם המשטרה ומדא על המסלול", "וידוא שאין שינוי במסלולים", "ארגון ואיסוף הציודים למרוץ", "איתור מחסן אחסון ציוד", "סגירת חוזה אחסון", "תכנון מסלולי ריצה", "ביצוע מיפוי מדויק", "מדידת מרחקים", "התאמת תוואי הריצה", "קביעת נקודות זינוק וסיום", "מיפוי תחנות", "שדרוג אתר הרישום", "הוספת מפות אינטראקטיביות", "שדרוג מערכת הרישום", "ביצוע אינטגרציה לממשק סליקה", "הקמת מערכת ניוזלטר", "אינטגרציה של נתוני רצים", "ניהול מו\"מ עם נותני חסות", "סגירת הסכמים", "הגשת בקשות למשטרה", "עבודה מול רשויות מקומיות", "בניית תקציב מפורט", "ריכוז וקליטת ציוד", "פירוט ורכש תשתיות", "הזמנת גנרטורים", "הקמת פתרונות תאורה ומוזיקה", "רכש אמצעי סימון", "רכש שילוט", "גיוס מתנדבים", "הגדרת תפקידים", "תכנון אספקת מים", "הזמנת ערכות רצים", "הזמנת גביעים למנצחי המרוץ", "תיאום מערך רפואי", "ניהול חסימות כבישים", "ניהול קבוצות וואטסאפ", "הכנת ערכות רצים", "פריסת ציוד", "ביצוע סימוני לילה", "תפעול תחנות מים", "קליטת מתנדבים", "פיקוח שוטף", "ניהול טקסי הענקת גביעים", "פירוק ופינוי ציוד", "ביצוע ספירת מלאי", "סיכום פעילות ודיווח לחסויות"];
+        const colors = {"שי חזן": "#60a5fa", "יוסי יהלום": "#c084fc", "אשל גת": "#5eead4", "הראל נחמני": "#fdba74", "אלון גת": "#f9a8d4"};
+        
+        const sortable = new Sortable(document.getElementById('taskTableBody'), {
+            handle: '.drag-handle',
+            animation: 150,
+            onEnd: function() { saveAllData(); updateView(); }
+        });
+
+        // פונקציות שמירה וטעינה
+        function saveAllData() {
+            const taskData = [];
+            document.querySelectorAll('#taskTableBody tr').forEach(tr => {
+                taskData.push({
+                    name: tr.querySelector('.task-name-input').value,
+                    start: tr.querySelectorAll('input[type="date"]')[0].value,
+                    end: tr.querySelectorAll('input[type="date"]')[1].value,
+                    status: tr.querySelector('.status-select').value,
+                    assignee: tr.querySelector('.assignee-select').value,
+                    budget: tr.querySelector('.budget-select').value,
+                    notes: tr.querySelector('.notes-textarea').value
+                });
+            });
+            localStorage.setItem('allTaskData', JSON.stringify(taskData));
+        }
+
+        function loadAllData() {
+            const savedData = JSON.parse(localStorage.getItem('allTaskData'));
+            if (savedData) {
+                savedData.forEach(d => addTask(d.name, d.start, d.end, d.status, d.assignee, d.budget, d.notes));
+            } else {
+                tasks.forEach(t => addTask(t));
+            }
+        }
+
+        function addTask(name, start="2026-07-01", end="2026-08-01", status="טרם התחיל", assignee="שי חזן", budget="לא", notes="") {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="drag-handle admin-only">☰</td>
+                <td class="num-cell"></td>
+                <td><input type="text" value="${name}" disabled class="admin-input task-name-input" onchange="saveAllData()"></td>
+                <td><input type="date" value="${start}" disabled class="admin-input" onchange="saveAllData()"></td>
+                <td><select class="status-select" onchange="saveAllData(); updateView()"><option value="טרם התחיל">טרם התחיל</option><option value="בתהליך">בתהליך</option><option value="בתהליך מתקדם">בתהליך מתקדם</option><option value="הושלם">הושלם</option></select></td>
+                <td><input type="date" value="${end}" disabled class="admin-input" onchange="saveAllData()"></td>
+                <td><select class="admin-input assignee-select" onchange="saveAllData(); updateView()"><option value="שי חזן">שי חזן</option><option value="יוסי יהלום">יוסי יהלום</option><option value="אשל גת">אשל גת</option><option value="הראל נחמני">הראל נחמני</option><option value="אלון גת">אלון גת</option></select></td>
+                <td><select class="admin-input budget-select" onchange="saveAllData(); updateView()"><option value="לא">לא</option><option value="כן">כן</option></select></td>
+                <td><textarea class="notes-textarea" oninput="saveAllData()" placeholder="עדכון שוטף...">${notes}</textarea></td>
+                <td class="admin-only"><button class="delete-btn" onclick="this.parentElement.parentElement.remove(); saveAllData(); updateView()">מחק</button></td>
+            `;
+            tr.querySelector('.status-select').value = status;
+            tr.querySelector('.assignee-select').value = assignee;
+            tr.querySelector('.budget-select').value = budget;
+            document.getElementById('taskTableBody').appendChild(tr);
+            updateView();
+        }
+
+        function applyFilters() {
+            const assigneeFilter = document.getElementById('fAssignee').value;
+            const statusFilter = document.getElementById('fStatus').value;
+            document.querySelectorAll('#taskTableBody tr').forEach(row => {
+                const assignee = row.querySelector('.assignee-select').value;
+                const status = row.querySelector('.status-select').value;
+                const matchAssignee = (assigneeFilter === 'all' || assignee === assigneeFilter);
+                const matchStatus = (statusFilter === 'all' || status === statusFilter);
+                row.style.display = (matchAssignee && matchStatus) ? '' : 'none';
+            });
+            updateTaskNumbers();
+        }
+
+        function checkPassword() {
+            if (document.getElementById('adminToggle').checked) {
+                const pass = prompt("הכנס סיסמת מנהל:");
+                if (pass !== "2840") { document.getElementById('adminToggle').checked = false; return; }
+            }
+            toggleAdminMode();
+        }
+
+        function updateView() {
+            updateTaskNumbers();
+            updateColors();
+            renderCharts();
+            applyFilters();
+        }
+
+        function updateColors() {
+            document.querySelectorAll('.status-select').forEach(s => {
+                s.className = 'status-select';
+                const map = {'טרם התחיל': 'status-todo', 'בתהליך': 'status-progress', 'בתהליך מתקדם': 'status-advanced', 'הושלם': 'status-done'};
+                s.classList.add(map[s.value] || 'status-todo');
+            });
+            document.querySelectorAll('.assignee-select').forEach(s => {
+                const map = {"שי חזן": "assignee-shai", "יוסי יהלום": "assignee-yossi", "אשל גת": "assignee-eshel", "הראל נחמני": "assignee-harel", "אלון גת": "assignee-alon"};
+                s.className = 'admin-input assignee-select ' + (map[s.value] || '');
+            });
+            document.querySelectorAll('.budget-select').forEach(s => {
+                s.className = 'admin-input budget-select ' + (s.value === 'כן' ? 'budget-yes' : 'budget-no');
+            });
+        }
+
+        function renderCharts() {
+            const rows = Array.from(document.querySelectorAll('#taskTableBody tr'));
+            const total = rows.length;
+            const labelOption = { plugins: { datalabels: { color: '#000', font: {weight: 'bold', size: 12}, formatter: (val, ctx) => `${ctx.chart.data.labels[ctx.dataIndex]}\n${val} (${((val/total)*100 || 0).toFixed(1)}%)` } } };
+
+            const sCounts = {"טרם התחיל":0, "בתהליך":0, "בתהליך מתקדם":0, "הושלם":0};
+            rows.forEach(r => sCounts[r.querySelector('.status-select').value]++);
+            if(sChart) sChart.destroy();
+            sChart = new Chart(document.getElementById('statusChart'), { type: 'pie', data: { labels: Object.keys(sCounts), datasets: [{ data: Object.values(sCounts), backgroundColor: ['#ef4444', '#f59e0b', '#8b5cf6', '#10b981'] }] }, options: labelOption });
+            
+            const aData = {};
+            rows.forEach(r => { const a = r.querySelector('.assignee-select').value; aData[a] = (aData[a] || 0) + 1; });
+            if(aChart) aChart.destroy();
+            aChart = new Chart(document.getElementById('assigneeStatusChart'), { type: 'pie', data: { labels: Object.keys(aData), datasets: [{ data: Object.values(aData), backgroundColor: Object.keys(aData).map(k => colors[k] || '#ccc') }] }, options: labelOption });
+        }
+
+        function updateTaskNumbers() { 
+            let i = 1;
+            document.querySelectorAll('#taskTableBody tr').forEach(tr => {
+                if(tr.style.display !== 'none') tr.querySelector('.num-cell').innerText = i++;
+            });
+        }
+        
+        function toggleAdminMode() {
+            const isAdmin = document.getElementById('adminToggle').checked;
+            document.body.classList.toggle('admin-mode', isAdmin);
+            document.getElementById('adminLabelUI').classList.toggle('active', isAdmin);
+            document.getElementById('chartsBox').style.display = isAdmin ? 'none' : 'flex';
+            document.querySelectorAll('.admin-input').forEach(el => el.disabled = !isAdmin);
+            sortable.option("disabled", !isAdmin);
+        }
+        
+        loadAllData();
+        toggleAdminMode();
+    </script>
+</body>
+</html>
